@@ -28,3 +28,7 @@ Restart REAPER after installing.
 - **Fine:** up to 12 five-second windows through the take are matched against the long recording with GCC-PHAT, giving sub-sample offsets. A line fitted through them gives the offset and clock drift.
 
 The first `make` clones Cockos's REAPER SDK into `reaper-sdk/`, with WDL in `reaper-sdk/WDL` (only `swell.h` is used). Neither is committed.
+
+## License
+
+MIT. See [LICENSE](LICENSE).
