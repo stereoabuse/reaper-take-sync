@@ -1,7 +1,7 @@
 CXX = clang++
 CXXFLAGS = -std=c++17 -O3 -Wall -Wextra
 SDK = reaper-sdk/sdk
-PLUGIN = build/reaper_h4n_align.dylib
+PLUGIN = build/reaper_take_sync.dylib
 USERPLUGINS = $(HOME)/Library/Application Support/REAPER/UserPlugins
 
 all: $(PLUGIN)

@@ -4,7 +4,7 @@
 #include <cmath>
 #include <numeric>
 
-namespace h4n {
+namespace takesync {
 
 namespace {
 
@@ -135,8 +135,8 @@ std::vector<float> onsetCurve(Reader& r) {
   return onset;
 }
 
-Aligner::Aligner(Reader& h4n, double maxRefSeconds) : h4n_(h4n) {
-  const std::vector<float> on = onsetCurve(h4n);
+Aligner::Aligner(Reader& longRec, double maxRefSeconds) : long_(longRec) {
+  const std::vector<float> on = onsetCurve(longRec);
   const size_t maxRef = size_t(maxRefSeconds * ENV_RATE) + 1;
   pad_ = maxRef / 2 + 1;
   xLen_ = on.size() + 2 * pad_;
@@ -187,7 +187,7 @@ Match Aligner::align(Reader& ref) {
   m.secondScore = std::max(0.0, secondVal);
   m.secondOffset = (double(second) - double(pad_)) / ENV_RATE;
 
-  const double sr = h4n_.nativeRate();
+  const double sr = long_.nativeRate();
   const double dur = ref.length();
   const int nWin = std::clamp(int(dur / FINE_WINDOW), 1, 12);
   const int winLen = int(FINE_WINDOW * sr);
@@ -201,7 +201,7 @@ Match Aligner::align(Reader& ref) {
     for (float v : r) rms += double(v) * v;
     if (std::sqrt(rms / winLen) < 1e-4) continue;
     const double hStart = std::round((coarse + t - FINE_SEARCH) * sr);
-    h4n_.read(hStart / sr, sr, int(h.size()), h.data());
+    long_.read(hStart / sr, sr, int(h.size()), h.data());
     auto [k, quality] = gccPhat(h, r);
     if (quality < MIN_QUALITY) continue;
     // The lag fits the middle of the window best when the clocks drift, so record the midpoint.
@@ -227,4 +227,4 @@ Match Aligner::align(Reader& ref) {
   return m;
 }
 
-}  // namespace h4n
+}  // namespace takesync

@@ -2,7 +2,7 @@
 #include <complex>
 #include <vector>
 
-namespace h4n {
+namespace takesync {
 
 class Reader {
  public:
@@ -14,8 +14,8 @@ class Reader {
 };
 
 struct Match {
-  double offset = 0;  // H4n source time that lines up with reference source time 0
-  double rate = 1;    // H4n seconds per reference second (clock drift)
+  double offset = 0;  // long recording time that lines up with reference source time 0
+  double rate = 1;    // long recording seconds per reference second (clock drift)
   double score = 0;
   double secondScore = 0;
   double secondOffset = 0;
@@ -27,14 +27,14 @@ std::vector<float> onsetCurve(Reader& r);
 
 class Aligner {
  public:
-  Aligner(Reader& h4n, double maxRefSeconds);
+  Aligner(Reader& longRec, double maxRefSeconds);
   Match align(Reader& ref);
 
  private:
-  Reader& h4n_;
+  Reader& long_;
   size_t pad_ = 0, xLen_ = 0;
   std::vector<std::complex<double>> X_;
   std::vector<double> energy_;
 };
 
-}  // namespace h4n
+}  // namespace takesync

@@ -37,9 +37,9 @@
 namespace {
 
 int g_command = 0;
-const char* const TITLE = "H4n Align";
+const char* const TITLE = "Take Sync";
 
-class SourceReader : public h4n::Reader {
+class SourceReader : public takesync::Reader {
  public:
   explicit SourceReader(PCM_source* src) : src_(src->Duplicate()) {}
   ~SourceReader() override { delete src_; }
@@ -85,17 +85,17 @@ std::string clock(double seconds) {
   return buf;
 }
 
-MediaTrack* h4nTrack() {
+MediaTrack* syncedTrack() {
   for (int i = 0; i < CountTracks(nullptr); i++) {
     MediaTrack* tr = GetTrack(nullptr, i);
     char name[256] = "";
     GetTrackName(tr, name, sizeof name);
-    if (std::string(name) == "H4n") return tr;
+    if (std::string(name) == "Synced") return tr;
   }
   const int idx = CountTracks(nullptr);
   InsertTrackAtIndex(idx, true);
   MediaTrack* tr = GetTrack(nullptr, idx);
-  char name[] = "H4n";
+  char name[] = "Synced";
   GetSetMediaTrackInfo_String(tr, "P_NAME", name, true);
   return tr;
 }
@@ -117,7 +117,7 @@ void runAlign() {
   }
   if (items.size() < 2) {
     ShowMessageBox(
-        "Select the long H4n item plus one item per song to line up (the room or overhead takes work best), "
+        "Select the long recording plus one item per take to line up (room or overhead takes match best), "
         "then run this again.",
         TITLE, 0);
     return;
@@ -126,25 +126,25 @@ void runAlign() {
   auto longest = std::max_element(items.begin(), items.end(), [](const Selected& a, const Selected& b) {
     return a.src->GetLength() < b.src->GetLength();
   });
-  const Selected h4nSel = *longest;
+  const Selected longSel = *longest;
   items.erase(longest);
 
   double maxRef = 0;
   for (const auto& s : items) maxRef = (std::max)(maxRef, s.src->GetLength());
 
-  SourceReader h4n(h4nSel.src);
-  if (!h4n.valid()) return;
-  h4n::Aligner aligner(h4n, maxRef);
+  SourceReader longRec(longSel.src);
+  if (!longRec.valid()) return;
+  takesync::Aligner aligner(longRec, maxRef);
 
   Undo_BeginBlock();
-  MediaTrack* track = h4nTrack();
-  std::string report = "H4n Align results\n";
+  MediaTrack* track = syncedTrack();
+  std::string report = "Take Sync results\n";
   int warnings = 0;
 
   for (const auto& s : items) {
     SourceReader ref(s.src);
     if (!ref.valid()) continue;
-    const h4n::Match m = aligner.align(ref);
+    const takesync::Match m = aligner.align(ref);
 
     const double pos = GetMediaItemInfo_Value(s.item, "D_POSITION");
     const double len = GetMediaItemInfo_Value(s.item, "D_LENGTH");
@@ -153,17 +153,17 @@ void runAlign() {
 
     MediaItem* item = AddMediaItemToTrack(track);
     MediaItem_Take* take = AddTakeToMediaItem(item);
-    SetMediaItemTake_Source(take, h4nSel.src->Duplicate());
+    SetMediaItemTake_Source(take, longSel.src->Duplicate());
     SetMediaItemInfo_Value(item, "D_POSITION", pos);
     SetMediaItemInfo_Value(item, "D_LENGTH", len);
     SetMediaItemTakeInfo_Value(take, "D_STARTOFFS", m.offset + m.rate * refOffs);
     SetMediaItemTakeInfo_Value(take, "D_PLAYRATE", m.rate * refRate);
     SetMediaItemTakeInfo_Value(take, "B_PPITCH", 0);
-    std::string name = std::string("H4n - ") + GetTakeName(s.take);
+    std::string name = std::string("Synced - ") + GetTakeName(s.take);
     GetSetMediaItemTakeInfo_String(take, "P_NAME", name.data(), true);
 
     char line[512];
-    std::snprintf(line, sizeof line, "\n%s: found at %s in the H4n file, match %.2f (next best %.2f at %s), drift %+.1f ms, %d fine points",
+    std::snprintf(line, sizeof line, "\n%s: found at %s in the long recording, match %.2f (next best %.2f at %s), drift %+.1f ms, %d fine points",
                   GetTakeName(s.take), clock(m.offset).c_str(), m.score, m.secondScore, clock(m.secondOffset).c_str(),
                   (m.rate - 1) * ref.length() * 1000, m.finePoints);
     report += line;
@@ -174,7 +174,7 @@ void runAlign() {
   }
 
   UpdateArrange();
-  Undo_EndBlock("H4n Align", -1);
+  Undo_EndBlock("Take Sync", -1);
   report += warnings ? "\n\nSome matches need checking.\n" : "\n\nAll matches look solid.\n";
   ShowConsoleMsg(report.c_str());
 }
@@ -190,7 +190,7 @@ bool onAction(KbdSectionInfo*, int command, int, int, int, HWND) {
 extern "C" REAPER_PLUGIN_DLL_EXPORT int REAPER_PLUGIN_ENTRYPOINT(REAPER_PLUGIN_HINSTANCE, reaper_plugin_info_t* rec) {
   if (!rec) return 0;
   if (rec->caller_version != REAPER_PLUGIN_VERSION || REAPERAPI_LoadAPI(rec->GetFunc) != 0) return 0;
-  custom_action_register_t action = {0, "H4N_ALIGN_SELECTED", "H4n: Align H4n recording to selected song items",
+  custom_action_register_t action = {0, "TAKESYNC_ALIGN_SELECTED", "Take Sync: Align long recording to selected items",
                                      nullptr};
   g_command = rec->Register("custom_action", &action);
   rec->Register("hookcommand2", (void*)onAction);

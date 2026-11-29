@@ -1,4 +1,4 @@
-// Synthetic test: a close-mic "Reaper take" and a long "H4n room recording" that contains the
+// Synthetic test: a close-mic "Reaper take" and a long "room recorder" file that contains the
 // same performance at a known offset, with room delay, reflections, clock drift, other songs
 // and a second (decoy) take of the same song.
 #include <algorithm>
@@ -80,14 +80,14 @@ double noise(double t, unsigned salt) {
 
 struct Song {
   Performance perf;
-  double refLen, preRoll, h4nStart;  // H4n time for reference time 0 (before room delay)
+  double refLen, preRoll, longStart;  // long recording time for reference time 0 (before room delay)
 };
 
 constexpr double ROOM_DELAY = 0.0042;
 constexpr double DRIFT = 1 + 35e-6;
-constexpr double H4N_LEN = 900;
+constexpr double LONG_LEN = 900;
 
-class RefReader : public h4n::Reader {
+class RefReader : public takesync::Reader {
  public:
   explicit RefReader(const Song& s) : s_(s) {}
   double nativeRate() override { return 48000; }
@@ -103,20 +103,20 @@ class RefReader : public h4n::Reader {
   const Song& s_;
 };
 
-class H4nReader : public h4n::Reader {
+class LongReader : public takesync::Reader {
  public:
-  H4nReader(const std::vector<Song>& songs, const std::vector<Performance>& other) : songs_(songs), other_(other) {}
+  LongReader(const std::vector<Song>& songs, const std::vector<Performance>& other) : songs_(songs), other_(other) {}
   double nativeRate() override { return 44100; }
-  double length() override { return H4N_LEN; }
+  double length() override { return LONG_LEN; }
   void read(double t0, double rate, int n, float* out) override {
     for (int i = 0; i < n; i++) {
       const double th = t0 + i / rate;
-      if (th < 0 || th >= H4N_LEN) {
+      if (th < 0 || th >= LONG_LEN) {
         out[i] = 0;
         continue;
       }
       double v = 0.003 * noise(th, 2);
-      for (const auto& s : songs_) v += s.perf.value((th - s.h4nStart - ROOM_DELAY) / DRIFT - s.preRoll, true);
+      for (const auto& s : songs_) v += s.perf.value((th - s.longStart - ROOM_DELAY) / DRIFT - s.preRoll, true);
       for (const auto& p : other_) v += p.value(th, true);
       out[i] = float(0.2 * v);
     }
@@ -135,20 +135,20 @@ int main() {
       {makePerformance(101, 0, 90, 150, 0.004), 94, 2.0, 512.3456},
       {makePerformance(201, 0, 60, 120, 0.004), 63, 1.5, 30.25},
   };
-  // Everything else on the H4n: a decoy take of song 1, and other songs.
+  // Everything else in the long recording: a decoy take of song 1, and other songs.
   std::vector<Performance> other = {
       makePerformance(107, 300.0, 90, 150, 0.012),
       makePerformance(301, 120.0, 150, 170, 0.004),
       makePerformance(401, 650.0, 200, 140, 0.004),
   };
-  H4nReader h4n(kept, other);
-  h4n::Aligner aligner(h4n, 120);
+  LongReader longRec(kept, other);
+  takesync::Aligner aligner(longRec, 120);
 
   int failures = 0;
   for (size_t i = 0; i < kept.size(); i++) {
     RefReader ref(kept[i]);
-    const h4n::Match m = aligner.align(ref);
-    const double want = kept[i].h4nStart + ROOM_DELAY;
+    const takesync::Match m = aligner.align(ref);
+    const double want = kept[i].longStart + ROOM_DELAY;
     const double errMs = (m.offset - want) * 1000;
     const double rateErr = m.rate - DRIFT;
     const bool ok = std::abs(errMs) < 0.1 && std::abs(rateErr) < 5e-6 && !m.ambiguous();
